@@ -7,7 +7,7 @@ LPP 주석 플라즈마 광원 → 조명계 → 반사형 레티클 → 투영 
 
 | 페이지 | 모델 | 내용 |
 |---|---|---|
-| [Claude 버전](https://jjongdi.github.io/euv/claude.html) | Claude Opus 5.5 | 펄스 동기 광선 셰이더, 3D와 동기화된 단면 모식도, 공간 이미지·DOF, 도즈 한계 처리량 모델, NA 0.55 아나모픽 |
+| [Claude 버전](https://jjongdi.github.io/euv/claude.html) | Claude Opus 5.5 (v2) | 실제 CRAO 6°, 중앙 차폐 M5/M6와 NA 집속 원뿔, 노광·계측 듀얼 스테이지, Abbe 결상(다이폴/애뉼러·피치·NILS·DOF), 도즈 한계 처리량, 단축키·도움말·모바일 패널 |
 | [ChatGPT 버전](https://jjongdi.github.io/euv/gpt.html) | GPT Astra 6.3 | 정밀 기계 디테일, 미러별 반사각 θ, 동기 스캔 속도·DOF 곡선, 단축키, three.js 내장(오프라인 실행) |
 | [Gemini 버전](https://jjongdi.github.io/euv/gemini.html) | Gemini 4 Neon | 컷어웨이 챔버와 와이어프레임 X-Ray, 광자 펄스 링, 7×7 다이 서펜타인 노광과 진행률, NA에 따라 변하는 집속 원뿔 |
 | [번갈아 보기](https://jjongdi.github.io/euv/compare.html) | — | 상단 토글(또는 `T` 키)로 세 버전을 같은 화면에서 전환 |
