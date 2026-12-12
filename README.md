@@ -1,6 +1,6 @@
 # euv
 
-같은 요청으로 두 AI 모델이 각각 만든 **EUV 노광 장비 3D 인터랙티브 시뮬레이터** 모음입니다.
+같은 요청으로 세 AI 모델이 각각 만든 **EUV 노광 장비 3D 인터랙티브 시뮬레이터** 모음입니다.
 LPP 주석 플라즈마 광원 → 조명계 → 반사형 레티클 → 투영 광학계 → 웨이퍼 스텝앤스캔까지의 광학 경로를 3D 절개도와 실시간 HUD로 보여줍니다.
 
 **사이트:** https://jjongdi.github.io/euv/
@@ -9,7 +9,8 @@ LPP 주석 플라즈마 광원 → 조명계 → 반사형 레티클 → 투영 
 |---|---|---|
 | [Claude 버전](https://jjongdi.github.io/euv/claude.html) | Claude Opus 5.5 | 펄스 동기 광선 셰이더, 3D와 동기화된 단면 모식도, 공간 이미지·DOF, 도즈 한계 처리량 모델, NA 0.55 아나모픽 |
 | [ChatGPT 버전](https://jjongdi.github.io/euv/gpt.html) | GPT Astra 6.3 | 정밀 기계 디테일, 미러별 반사각 θ, 동기 스캔 속도·DOF 곡선, 단축키, three.js 내장(오프라인 실행) |
-| [번갈아 보기](https://jjongdi.github.io/euv/compare.html) | — | 상단 토글(또는 `T` 키)로 두 버전을 같은 화면에서 전환 |
+| [Gemini 버전](https://jjongdi.github.io/euv/gemini.html) | Gemini 4 Neon | 컷어웨이 챔버와 와이어프레임 X-Ray, 광자 펄스 링, 7×7 다이 서펜타인 노광과 진행률, NA에 따라 변하는 집속 원뿔 |
+| [번갈아 보기](https://jjongdi.github.io/euv/compare.html) | — | 상단 토글(또는 `T` 키)로 세 버전을 같은 화면에서 전환 |
 
 각 페이지는 HTML 파일 하나로 되어 있어 내려받아 더블클릭만 해도 열립니다.
 

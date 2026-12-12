@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>EUV 노광 장비 시뮬레이터 — Claude vs ChatGPT</title>
-<meta name="description" content="같은 요청으로 Claude와 ChatGPT가 각각 만든 EUV 노광 장비 3D 인터랙티브 시뮬레이터 두 편을 모아 번갈아 비교하는 페이지.">
-<meta property="og:title" content="EUV 노광 장비 시뮬레이터 — Claude vs ChatGPT">
-<meta property="og:description" content="같은 요청, 두 모델. LPP 광원부터 웨이퍼 스텝앤스캔까지 3D 절개 시뮬레이터 비교.">
+<title>EUV 노광 장비 시뮬레이터 — Claude · ChatGPT · Gemini</title>
+<meta name="description" content="같은 요청으로 Claude · ChatGPT · Gemini가 각각 만든 EUV 노광 장비 3D 인터랙티브 시뮬레이터 세 편을 모아 번갈아 비교하는 페이지.">
+<meta property="og:title" content="EUV 노광 장비 시뮬레이터 — Claude · ChatGPT · Gemini">
+<meta property="og:description" content="같은 요청, 세 모델. LPP 광원부터 웨이퍼 스텝앤스캔까지 3D 절개 시뮬레이터 비교.">
 <meta property="og:image" content="assets/claude.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,7 +19,7 @@
   --ink:#121831; --ink2:#434c6e; --ink3:#7982a3;
   --line:#dae0ed; --line-soft:rgba(18,24,49,.08);
   --violet:#7c3aed; --cyan:#0891b2;
-  --claude:#d97757; --claude-ink:#a4492a; --gpt:#10a37f; --gpt-ink:#0b7a5f;
+  --claude:#d97757; --claude-ink:#a4492a; --gpt:#10a37f; --gpt-ink:#0b7a5f; --gemini:#4c6ef5; --gemini-ink:#3b5bdb;
   --shadow:0 1px 2px rgba(18,24,49,.06),0 10px 28px rgba(18,24,49,.07);
   --display:"Gothic A1","Noto Sans KR",system-ui,sans-serif;
   --mono:"JetBrains Mono","Noto Sans KR",ui-monospace,monospace;
@@ -29,7 +29,7 @@
   --surface:#131930; --surface-2:#192040; --groove:#0c1124;
   --ink:#e9edf8; --ink2:#b0b9d6; --ink3:#7f8ab0;
   --line:#262f55; --line-soft:rgba(160,180,240,.10);
-  --violet:#a78bfa; --cyan:#22d3ee; --claude-ink:#f0a184; --gpt-ink:#4fd1a5;
+  --violet:#a78bfa; --cyan:#22d3ee; --claude-ink:#f0a184; --gpt-ink:#4fd1a5; --gemini-ink:#91a7ff;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.28);
   color-scheme:dark;
 }}
@@ -38,7 +38,7 @@
   --surface:#131930; --surface-2:#192040; --groove:#0c1124;
   --ink:#e9edf8; --ink2:#b0b9d6; --ink3:#7f8ab0;
   --line:#262f55; --line-soft:rgba(160,180,240,.10);
-  --violet:#a78bfa; --cyan:#22d3ee; --claude-ink:#f0a184; --gpt-ink:#4fd1a5;
+  --violet:#a78bfa; --cyan:#22d3ee; --claude-ink:#f0a184; --gpt-ink:#4fd1a5; --gemini-ink:#91a7ff;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px rgba(0,0,0,.28);
   color-scheme:dark;
 }
@@ -52,7 +52,7 @@ body{
              linear-gradient(180deg,var(--bg2) 0%,var(--bg) 60%);
   background-color:var(--bg);background-attachment:fixed;
 }
-.wrap{max-width:1080px;margin:0 auto;padding:24px 18px 64px}
+.wrap{max-width:1240px;margin:0 auto;padding:24px 18px 64px}
 button{font:inherit;color:inherit;cursor:pointer;background:none;border:none}
 :focus-visible{outline:2px solid var(--ink);outline-offset:2px;border-radius:8px}
 
@@ -82,13 +82,14 @@ h1 em{font-style:normal;font-family:var(--mono);font-size:.58em;font-weight:500;
 .cta .pair svg+svg{margin-left:-7px}
 .cta span{font-family:var(--mono);font-weight:500;font-size:11px;color:var(--ink3)}
 
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
 .item{position:relative;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);
   border-radius:18px;box-shadow:var(--shadow);overflow:hidden;transition:transform .16s cubic-bezier(.2,.8,.3,1),box-shadow .16s}
 .item:hover{transform:translateY(-2px);box-shadow:0 2px 4px rgba(18,24,49,.08),0 16px 36px rgba(18,24,49,.10)}
 .item::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--brand);z-index:2}
 .item.claude{--brand:var(--claude);--brand-ink:var(--claude-ink)}
 .item.gpt{--brand:var(--gpt);--brand-ink:var(--gpt-ink)}
+.item.gemini{--brand:var(--gemini);--brand-ink:var(--gemini-ink)}
 .shot{position:relative;display:block;aspect-ratio:16/10;background:var(--surface-2);border-bottom:1px solid var(--line);overflow:hidden}
 .shot img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .5s cubic-bezier(.2,.8,.3,1)}
 .item:hover .shot img{transform:scale(1.025)}
@@ -113,7 +114,8 @@ h1 em{font-style:normal;font-family:var(--mono);font-size:.58em;font-weight:500;
 
 footer{margin-top:26px;padding-top:16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink3);line-height:1.7}
 footer b{color:var(--ink2);font-weight:500}
-@media (max-width:760px){ h1{font-size:28px} .mark{width:42px;height:42px} .grid{grid-template-columns:minmax(0,1fr)} }
+@media (max-width:980px){ .grid{grid-template-columns:minmax(0,1fr);max-width:640px;margin-inline:auto} }
+@media (max-width:760px){ h1{font-size:28px} .mark{width:42px;height:42px} }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -138,7 +140,7 @@ footer b{color:var(--ink2);font-weight:500}
     <div>
       <div class="eyebrow">SEMICONDUCTOR · LITHOGRAPHY</div>
       <h1>EUV <em>노광 장비</em> 시뮬레이터</h1>
-      <div class="sub">same prompt · two models — Claude vs ChatGPT</div>
+      <div class="sub">same prompt · three models — Claude · ChatGPT · Gemini</div>
     </div>
   </div>
   <div class="modes" id="modes" role="group" aria-label="테마 전환">
@@ -159,13 +161,17 @@ footer b{color:var(--ink2);font-weight:500}
       <rect width="40" height="40" rx="11" fill="#10a37f"/>
       <path d="M27.6 14a9 9 0 1 0 1.4 7.4h-8" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
+    <symbol id="em-gemini" viewBox="0 0 40 40">
+      <rect width="40" height="40" rx="11" fill="#4c6ef5"/>
+      <path d="M11.5 11.5q8.5 3.2 17 0M11.5 28.5q8.5-3.2 17 0M16 13v14M24 13v14" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>
+    </symbol>
   </defs>
 </svg>
 
 <div class="intro">
-  <p class="lede">같은 요청으로 두 AI 모델이 각각 만든 EUV 노광 장비 3D 시뮬레이터입니다. LPP 주석 플라즈마 광원에서 조명계 · 반사형 레티클 · 투영 광학계를 거쳐 웨이퍼 스텝앤스캔까지, 한 장비의 광학 경로를 어떻게 풀어냈는지 비교해 보세요.</p>
+  <p class="lede">같은 요청으로 세 AI 모델이 각각 만든 EUV 노광 장비 3D 시뮬레이터입니다. LPP 주석 플라즈마 광원에서 조명계 · 반사형 레티클 · 투영 광학계를 거쳐 웨이퍼 스텝앤스캔까지, 한 장비의 광학 경로를 어떻게 풀어냈는지 비교해 보세요.</p>
   <a class="cta" href="compare.html#claude">
-    <span class="pair"><svg><use href="#em-claude"/></svg><svg><use href="#em-gpt"/></svg></span>
+    <span class="pair"><svg><use href="#em-claude"/></svg><svg><use href="#em-gpt"/></svg><svg><use href="#em-gemini"/></svg></span>
     번갈아 보기 <span>→</span>
   </a>
 </div>
@@ -218,10 +224,33 @@ footer b{color:var(--ink2);font-weight:500}
     </div>
   </article>
 
+  <article class="item gemini">
+    <a class="shot" href="gemini.html" aria-label="Gemini 버전 열기">
+      <img src="assets/gemini.jpg" alt="Gemini가 만든 EUV 시뮬레이터 화면" loading="lazy" width="1200" height="750">
+      <div class="model"><svg><use href="#em-gemini"/></svg><div><b>Gemini</b><small>Gemini 4 Neon · Google</small></div></div>
+    </a>
+    <div class="body">
+      <h2>EUV Lithography <em>13.5 nm</em> 시뮬레이터</h2>
+      <p>원통형 진공 챔버를 잘라낸 단면 안에서 광자 펄스 링이 경로를 따라 이동하고, 7×7 다이 맵이 서펜타인 순서로 노광됩니다.</p>
+      <ul>
+        <li>컷어웨이 챔버 · 와이어프레임 X-Ray 셸 전환</li>
+        <li>레티클·웨이퍼 위치가 움직이는 단면 모식도</li>
+        <li>동기 스캔 속도 프로파일 · Aerial image · DOF 밴드</li>
+        <li>NA 전환 시 최종 집속 원뿔 · 개구 링 크기 변화</li>
+        <li>웨이퍼 노광 진행률(다이 카운터) 표시</li>
+      </ul>
+      <div class="spacer"></div>
+      <div class="go">
+        <a class="primary" href="gemini.html"><span>Gemini 버전 열기</span><span>→</span></a>
+        <a href="compare.html#gemini"><span>비교 화면</span><span>⇄</span></a>
+      </div>
+    </div>
+  </article>
+
 </div>
 
 <footer>
-  <b>수치에 대하여</b> — 두 시뮬레이터의 출력 · 투과율 · 도즈 · 시간축은 동작 원리를 이해하기 위한 교육용 가정값입니다.
+  <b>수치에 대하여</b> — 세 시뮬레이터의 출력 · 투과율 · 도즈 · 시간축은 동작 원리를 이해하기 위한 교육용 가정값입니다.
   실제 장비의 사양이나 측정값과는 다릅니다. 모델 엠블럼은 구분을 위한 자체 배지이며 각 사의 공식 로고가 아닙니다.
 </footer>
 

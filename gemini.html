@@ -1,0 +1,2066 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EUV Lithography — 13.5 nm Optical & Scanner Simulator</title>
+  <style>
+    :root {
+      --bg-canvas: #eaf0f7;
+      --panel-bg: rgba(255, 255, 255, 0.80);
+      --panel-bg-strong: rgba(255, 255, 255, 0.92);
+      --panel-border: rgba(15, 23, 42, 0.11);
+      --panel-shadow: 0 12px 32px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent-cyan: #0099cc;
+      --accent-cyan-bright: #00d4ff;
+      --accent-violet: #6d4aff;
+      --accent-amber: #e65c2e;
+      --accent-green: #0ea57a;
+      --divider: rgba(15, 23, 42, 0.08);
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+      --font-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 7px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 42%, #f7faff 0%, #e7eef6 60%, #d8e2ee 100%);
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    #viewport {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+    }
+    #viewport:active {
+      cursor: grabbing;
+    }
+
+    /* 3D Callout Overlay Layer */
+    #callout-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 5;
+      transition: opacity 0.25s ease;
+    }
+    #callout-layer.hidden {
+      opacity: 0;
+    }
+    .callout-item {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      will-change: transform, opacity;
+      transition: opacity 0.2s ease;
+    }
+    .callout-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-cyan-bright);
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 0 3px rgba(0, 212, 255, 0.28);
+      flex-shrink: 0;
+    }
+    .callout-line {
+      width: 22px;
+      height: 1px;
+      background: rgba(15, 23, 42, 0.45);
+      flex-shrink: 0;
+    }
+    .callout-tag {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      border-radius: 6px;
+      padding: 4px 8px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+      white-space: nowrap;
+    }
+    .callout-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+    .callout-sub {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent-violet);
+      line-height: 1.2;
+      margin-top: 1px;
+    }
+    .callout-item.left-side {
+      flex-direction: row-reverse;
+    }
+
+    /* Top Header Bar */
+    .top-bar {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 8px 16px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+      border-radius: 999px;
+      box-shadow: var(--panel-shadow);
+    }
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .status-pulse {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-cyan-bright);
+      box-shadow: 0 0 10px var(--accent-cyan-bright);
+      animation: pulseDot 1.8s infinite ease-in-out;
+    }
+    .status-pulse.paused {
+      background: #94a3b8;
+      box-shadow: none;
+      animation: none;
+    }
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.65; }
+    }
+    .brand-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--text-primary);
+    }
+    .brand-sep {
+      width: 1px;
+      height: 14px;
+      background: var(--divider);
+    }
+    .badge-na {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(109, 74, 255, 0.10);
+      color: var(--accent-violet);
+      border: 1px solid rgba(109, 74, 255, 0.22);
+    }
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid var(--panel-border);
+      background: rgba(255, 255, 255, 0.7);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .icon-btn:hover {
+      background: #ffffff;
+      border-color: rgba(15, 23, 42, 0.22);
+    }
+
+    /* Side HUD Panels */
+    .hud-panel {
+      position: fixed;
+      top: 16px;
+      bottom: 16px;
+      width: 304px;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      background: var(--panel-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--panel-shadow);
+      overflow: hidden;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+    }
+    .hud-left { left: 16px; }
+    .hud-right { right: 16px; }
+
+    .hud-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 15px 11px;
+      border-bottom: 1px solid var(--divider);
+      flex-shrink: 0;
+    }
+    .hud-kicker {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--accent-cyan);
+    }
+    .hud-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-top: 2px;
+    }
+    .hud-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 13px 15px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .hud-body::-webkit-scrollbar {
+      width: 4px;
+    }
+    .hud-body::-webkit-scrollbar-thumb {
+      background: rgba(15, 23, 42, 0.16);
+      border-radius: 4px;
+    }
+
+    /* Section Card inside HUD */
+    .section-box {
+      background: rgba(255, 255, 255, 0.62);
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      border-radius: var(--radius-md);
+      padding: 10px 11px;
+    }
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      letter-spacing: 0.02em;
+    }
+    .section-meta {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    /* Telemetry 2x2 Grid */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .metric-card {
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+    }
+    .metric-label {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+    .metric-value {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+    .metric-unit {
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-left: 2px;
+    }
+    .metric-sub {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--accent-cyan);
+      margin-top: 2px;
+    }
+
+    /* Controls */
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .slider-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .slider-val {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent-violet);
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(0, 153, 204, 0.28), rgba(109, 74, 255, 0.35));
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2.5px solid var(--accent-violet);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    /* Segmented NA Toggle */
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 3px;
+      background: rgba(15, 23, 42, 0.06);
+      border-radius: 9px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      border-radius: 7px;
+      padding: 7px 6px;
+      cursor: pointer;
+      font-family: var(--font-sans);
+      transition: all 0.18s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+    }
+    .seg-btn .seg-main {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+    .seg-btn .seg-sub {
+      font-size: 9.5px;
+      color: var(--text-muted);
+    }
+    .seg-btn.active {
+      background: #ffffff;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.10);
+    }
+    .seg-btn.active .seg-main {
+      color: var(--accent-violet);
+    }
+    .seg-btn.active .seg-sub {
+      color: var(--text-secondary);
+    }
+
+    /* Bottom Floating Dock */
+    .bottom-dock {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      background: var(--panel-bg-strong);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--panel-border);
+      border-radius: 999px;
+      box-shadow: var(--panel-shadow);
+      max-width: calc(100vw - 660px);
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .dock-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .dock-divider {
+      width: 1px;
+      height: 20px;
+      background: var(--divider);
+      margin: 0 3px;
+    }
+    .dock-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .dock-btn:hover {
+      background: rgba(15, 23, 42, 0.05);
+      color: var(--text-primary);
+    }
+    .dock-btn.active {
+      background: var(--text-primary);
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18);
+    }
+    .dock-toggle {
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      background: rgba(255, 255, 255, 0.7);
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      white-space: nowrap;
+    }
+    .dock-toggle:hover {
+      border-color: rgba(15, 23, 42, 0.25);
+      color: var(--text-primary);
+    }
+    .dock-toggle.on {
+      background: rgba(0, 153, 204, 0.12);
+      border-color: rgba(0, 153, 204, 0.35);
+      color: #0077a3;
+    }
+
+    /* SVG Styling */
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .svg-grid-line {
+      stroke: rgba(15, 23, 42, 0.07);
+      stroke-width: 1;
+    }
+    .svg-axis-label {
+      font-family: var(--font-mono);
+      font-size: 8.5px;
+      fill: #64748b;
+    }
+    .beam-dash {
+      stroke-dasharray: 5 5;
+      animation: beamFlow 0.9s linear infinite;
+    }
+    @keyframes beamFlow {
+      to { stroke-dashoffset: -10; }
+    }
+
+    /* Wafer Die Progress Bar */
+    .die-status-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      margin-bottom: 5px;
+    }
+    .progress-track {
+      width: 100%;
+      height: 5px;
+      background: rgba(15, 23, 42, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-cyan-bright), var(--accent-violet));
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 1220px) {
+      .hud-panel { width: 270px; }
+      .bottom-dock { max-width: calc(100vw - 580px); }
+    }
+    @media (max-width: 960px) {
+      .hud-panel { width: 248px; }
+      .bottom-dock {
+        max-width: calc(100vw - 32px);
+        bottom: 12px;
+      }
+      .hud-panel { bottom: 72px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="viewport"></div>
+
+  <!-- 3D Callout Overlay -->
+  <div id="callout-layer"></div>
+
+  <!-- Top Minimal Status Bar -->
+  <header class="top-bar">
+    <div class="brand-mark">
+      <span class="status-pulse" id="status-pulse"></span>
+      <span class="brand-title">EUV LITHOGRAPHY // 13.5 nm</span>
+    </div>
+    <span class="brand-sep"></span>
+    <span class="badge-na" id="top-na-badge">NA 0.33 · 4× DEMAG</span>
+    <button class="icon-btn" id="btn-pause" title="시뮬레이션 일시정지/재생">⏸ 일시정지</button>
+  </header>
+
+  <!-- Left HUD Panel: Source & Optical Path -->
+  <aside class="hud-panel hud-left">
+    <div class="hud-header">
+      <div>
+        <div class="hud-kicker">MODULE 01 · OPTICS &amp; SOURCE</div>
+        <div class="hud-title">광원 및 광학계 상태</div>
+      </div>
+    </div>
+    <div class="hud-body">
+      <!-- Live 2D SVG Cross-Section Schematic -->
+      <div class="section-box">
+        <div class="section-head">
+          <span class="section-label">실시간 광학 경로 단면도</span>
+          <span class="section-meta" id="svg-angle-meta">CRA 6.0° · 10-MIRROR</span>
+        </div>
+        <svg id="optics-svg" viewBox="0 0 260 286" aria-label="EUV Optical Path Schematic">
+          <defs>
+            <linearGradient id="euvGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#00d4ff" />
+              <stop offset="55%" stop-color="#4f8cff" />
+              <stop offset="100%" stop-color="#7b5cff" />
+            </linearGradient>
+            <linearGradient id="euvConeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#7b5cff" stop-opacity="0.45" />
+              <stop offset="100%" stop-color="#00d4ff" stop-opacity="0.18" />
+            </linearGradient>
+            <filter id="glowSoft" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="2.2" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <!-- Subtle CAD Frame -->
+          <rect x="6" y="6" width="248" height="274" rx="8" fill="#f8fafc" stroke="rgba(15,23,42,0.09)" />
+          <!-- Vacuum Chamber Outline -->
+          <path d="M 22 256 L 22 44 Q 22 24 44 24 L 216 24 Q 238 24 238 44 L 238 256" fill="none" stroke="rgba(15,23,42,0.16)" stroke-dasharray="3 3" />
+
+          <!-- Zone Labels -->
+          <text x="16" y="20" class="svg-axis-label">RETICLE STAGE (4×)</text>
+          <text x="150" y="138" class="svg-axis-label">POB (Mo/Si)</text>
+          <text x="16" y="272" class="svg-axis-label">LPP SOURCE</text>
+          <text x="148" y="272" class="svg-axis-label">WAFER 300mm</text>
+
+          <!-- POB Barrel Box -->
+          <rect id="svg-pob-box" x="138" y="88" width="72" height="106" rx="8" fill="rgba(15,23,42,0.035)" stroke="rgba(15,23,42,0.2)" stroke-width="1.2" />
+
+          <!-- CO2 Laser Beam -->
+          <line x1="18" y1="246" x2="58" y2="224" stroke="#e65c2e" stroke-width="2" stroke-dasharray="4 2" />
+          <text x="18" y="256" font-family="monospace" font-size="7.5" fill="#e65c2e">CO₂</text>
+
+          <!-- Tin Droplet Stream -->
+          <line x1="58" y1="194" x2="58" y2="246" stroke="rgba(71,85,105,0.28)" stroke-width="1" stroke-dasharray="2 3" />
+          <circle id="svg-droplet" cx="58" cy="206" r="2.2" fill="#475569" />
+
+          <!-- Collector Mirror Arc -->
+          <path d="M 38 238 Q 58 252 78 238" fill="none" stroke="#c98f4b" stroke-width="3.2" stroke-linecap="round" />
+
+          <!-- EUV Optical Path (Glow + Animated Pulse) -->
+          <g id="svg-beam-group">
+            <!-- Illuminator Path -->
+            <polyline id="svg-illum-beam"
+              points="58,224 78,186 48,142 96,104 64,62 174,38"
+              fill="none" stroke="url(#euvGrad)" stroke-width="3.2" stroke-linejoin="round" opacity="0.35" filter="url(#glowSoft)" />
+            <polyline id="svg-illum-pulse"
+              points="58,224 78,186 48,142 96,104 64,62 174,38"
+              fill="none" stroke="url(#euvGrad)" stroke-width="1.6" stroke-linejoin="round" class="beam-dash" />
+
+            <!-- Projection Optics Path -->
+            <polyline id="svg-pob-beam"
+              points="174,38 196,102 150,122 194,144 154,166 186,180 174,154"
+              fill="none" stroke="url(#euvGrad)" stroke-width="2.6" stroke-linejoin="round" opacity="0.4" />
+            <polyline id="svg-pob-pulse"
+              points="174,38 196,102 150,122 194,144 154,166 186,180 174,154"
+              fill="none" stroke="#7b5cff" stroke-width="1.4" stroke-linejoin="round" class="beam-dash" />
+
+            <!-- Final Focusing Cone onto Wafer (morphs with NA!) -->
+            <polygon id="svg-na-cone" points="160,154 188,154 174,234" fill="url(#euvConeGrad)" />
+            <line id="svg-na-ray-l" x1="160" y1="154" x2="174" y2="234" stroke="#00b8e6" stroke-width="1.1" />
+            <line id="svg-na-ray-r" x1="188" y1="154" x2="174" y2="234" stroke="#7b5cff" stroke-width="1.1" />
+          </g>
+
+          <!-- Plasma Burst -->
+          <circle id="svg-plasma-halo" cx="58" cy="224" r="9" fill="#00d4ff" opacity="0.25" />
+          <circle id="svg-plasma-core" cx="58" cy="224" r="3.6" fill="#ffffff" stroke="#00b8e6" stroke-width="1.8" />
+
+          <!-- Bragg Mirrors (Illuminator) -->
+          <line x1="40" y1="136" x2="56" y2="148" stroke="#0f172a" stroke-width="3" stroke-linecap="round" />
+          <line x1="88" y1="110" x2="104" y2="98" stroke="#0f172a" stroke-width="3" stroke-linecap="round" />
+          <line x1="56" y1="56" x2="72" y2="68" stroke="#0f172a" stroke-width="3" stroke-linecap="round" />
+          <!-- Intermediate Focus Aperture -->
+          <line x1="68" y1="186" x2="74" y2="186" stroke="#475569" stroke-width="2" />
+          <line x1="82" y1="186" x2="88" y2="186" stroke="#475569" stroke-width="2" />
+          <text x="90" y="189" font-family="monospace" font-size="7.5" fill="#64748b">IF</text>
+
+          <!-- Reticle Stage (animated X) -->
+          <g id="svg-reticle-group">
+            <rect x="150" y="31" width="48" height="7" rx="2" fill="#334155" />
+            <rect x="158" y="38" width="32" height="2.5" fill="#c98f4b" />
+          </g>
+
+          <!-- POB Curved Mirrors -->
+          <path d="M 190 96 Q 199 102 192 109" fill="none" stroke="#1e293b" stroke-width="2.5" stroke-linecap="round" />
+          <path d="M 156 116 Q 147 122 155 129" fill="none" stroke="#1e293b" stroke-width="2.5" stroke-linecap="round" />
+          <path d="M 189 138 Q 198 144 190 151" fill="none" stroke="#1e293b" stroke-width="2.5" stroke-linecap="round" />
+          <path d="M 160 160 Q 150 166 158 173" fill="none" stroke="#1e293b" stroke-width="2.5" stroke-linecap="round" />
+          <path d="M 160 152 Q 174 147 188 152" fill="none" stroke="#0099cc" stroke-width="2.6" stroke-linecap="round" />
+
+          <!-- Wafer Stage (animated X) -->
+          <g id="svg-wafer-group">
+            <rect x="148" y="235" width="52" height="4" rx="1.5" fill="#0099cc" />
+            <rect x="140" y="239" width="68" height="10" rx="3" fill="#334155" />
+          </g>
+
+          <!-- Reflection Angle Callout -->
+          <text id="svg-na-angle-txt" x="196" y="216" font-family="monospace" font-size="8.5" font-weight="700" fill="#6d4aff">θ=19.3°</text>
+        </svg>
+      </div>
+
+      <!-- Key Optical Telemetry (2x2) -->
+      <div class="telemetry-grid">
+        <div class="metric-card">
+          <div class="metric-label">EUV 광원 출력</div>
+          <div class="metric-value"><span id="val-power">350</span><span class="metric-unit">W</span></div>
+          <div class="metric-sub" id="val-dose">DOSE 38 mJ/cm²</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">노광 파장 (λ)</div>
+          <div class="metric-value">13.5<span class="metric-unit">nm</span></div>
+          <div class="metric-sub">2% BW · Mo/Si</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">주석 액적 주파수</div>
+          <div class="metric-value">50.0<span class="metric-unit">kHz</span></div>
+          <div class="metric-sub">Ø 27 μm Sn</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">챔버 진공도</div>
+          <div class="metric-value">1.2<span class="metric-unit">×10⁻⁷ Pa</span></div>
+          <div class="metric-sub">H₂ PURGE ACTIVE</div>
+        </div>
+      </div>
+
+      <!-- Optical Transmission Note -->
+      <div class="section-box" style="padding: 9px 11px;">
+        <div class="die-status-row" style="margin-bottom: 4px;">
+          <span>미러 반사 효율 (10× Mo/Si)</span>
+          <span style="color: var(--accent-cyan); font-weight: 700;">~2.8% NET</span>
+        </div>
+        <div class="die-status-row" style="margin-bottom: 0; font-size: 9.8px; color: var(--text-muted);">
+          <span>단일 브래그 미러 반사율</span>
+          <span>69.5% @ 13.5 nm</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right HUD Panel: Exposure, Scanner Graphs & Controls -->
+  <aside class="hud-panel hud-right">
+    <div class="hud-header">
+      <div>
+        <div class="hud-kicker">MODULE 02 · SCANNER &amp; EXPOSURE</div>
+        <div class="hud-title">노광 공정 및 스캐너 지표</div>
+      </div>
+    </div>
+    <div class="hud-body">
+      <!-- Real-Time Sync Scan Velocity SVG Graph -->
+      <div class="section-box">
+        <div class="section-head">
+          <span class="section-label">동기화 스캔 속도 프로파일</span>
+          <span class="section-meta" id="sync-ratio-meta">RETICLE 4× : WAFER 1×</span>
+        </div>
+        <svg id="scan-svg" viewBox="0 0 260 94" aria-label="Reticle and Wafer Velocity Profile">
+          <rect x="0" y="0" width="260" height="94" rx="6" fill="#f8fafc" />
+          <!-- Grid -->
+          <line x1="24" y1="47" x2="250" y2="47" stroke="rgba(15,23,42,0.16)" stroke-width="1" />
+          <line x1="24" y1="18" x2="250" y2="18" class="svg-grid-line" />
+          <line x1="24" y1="76" x2="250" y2="76" class="svg-grid-line" />
+          <text x="4" y="21" class="svg-axis-label">+V</text>
+          <text x="8" y="50" class="svg-axis-label">0</text>
+          <text x="4" y="79" class="svg-axis-label">-V</text>
+
+          <!-- Reticle Curve (4x amplitude) -->
+          <path id="scan-reticle-path" fill="none" stroke="#6d4aff" stroke-width="2" />
+          <!-- Wafer Curve (1x opposite phase) -->
+          <path id="scan-wafer-path" fill="none" stroke="#00a3cc" stroke-width="2" />
+          <!-- Live Playhead -->
+          <line id="scan-cursor" x1="130" y1="8" x2="130" y2="86" stroke="#e65c2e" stroke-width="1.3" stroke-dasharray="3 2" />
+          <circle id="scan-dot-r" cx="130" cy="47" r="3" fill="#6d4aff" />
+          <circle id="scan-dot-w" cx="130" cy="47" r="3" fill="#00a3cc" />
+
+          <!-- Legend -->
+          <circle cx="34" cy="10" r="2.5" fill="#6d4aff" />
+          <text x="40" y="13" class="svg-axis-label">Reticle (<tspan id="vel-reticle">1.60</tspan> m/s)</text>
+          <circle cx="144" cy="10" r="2.5" fill="#00a3cc" />
+          <text x="150" y="13" class="svg-axis-label">Wafer (<tspan id="vel-wafer">0.40</tspan> m/s)</text>
+        </svg>
+      </div>
+
+      <!-- Aerial Image Intensity & DOF Curve -->
+      <div class="section-box">
+        <div class="section-head">
+          <span class="section-label">광강도 (Aerial Image) &amp; DOF</span>
+          <span class="section-meta" id="dof-meta">CD 13 nm · DOF 62 nm</span>
+        </div>
+        <svg id="dof-svg" viewBox="0 0 260 96" aria-label="Aerial Image Intensity and Depth of Focus">
+          <rect x="0" y="0" width="260" height="96" rx="6" fill="#f8fafc" />
+          <line x1="22" y1="80" x2="250" y2="80" stroke="rgba(15,23,42,0.16)" stroke-width="1" />
+          <line x1="136" y1="10" x2="136" y2="80" stroke="rgba(15,23,42,0.10)" stroke-dasharray="2 2" />
+          <!-- DOF Band -->
+          <rect id="dof-band" x="100" y="12" width="72" height="68" fill="rgba(0, 184, 230, 0.11)" />
+          <line id="dof-l" x1="100" y1="12" x2="100" y2="80" stroke="#0099cc" stroke-width="1" stroke-dasharray="2 2" />
+          <line id="dof-r" x1="172" y1="12" x2="172" y2="80" stroke="#0099cc" stroke-width="1" stroke-dasharray="2 2" />
+
+          <!-- Intensity Curve -->
+          <path id="aerial-area" fill="rgba(109, 74, 255, 0.14)" />
+          <path id="aerial-curve" fill="none" stroke="#6d4aff" stroke-width="2.1" />
+
+          <!-- Threshold Line -->
+          <line x1="22" y1="48" x2="250" y2="48" stroke="#e65c2e" stroke-width="1" stroke-dasharray="3 3" opacity="0.7" />
+          <text x="26" y="45" font-family="monospace" font-size="7.5" fill="#e65c2e">RESIST TH.</text>
+          <text x="121" y="21" font-family="monospace" font-size="8" font-weight="700" fill="#0077a3">DOF</text>
+          <text x="24" y="91" class="svg-axis-label">-Δx</text>
+          <text x="124" y="91" class="svg-axis-label">FOCUS</text>
+          <text x="234" y="91" class="svg-axis-label">+Δx</text>
+        </svg>
+      </div>
+
+      <!-- Wafer Exposure Progress -->
+      <div class="section-box">
+        <div class="die-status-row">
+          <span>웨이퍼 노광 진행률</span>
+          <span id="die-counter" style="font-weight: 700; color: var(--text-primary);">0 / 45 DIES</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="die-progress"></div>
+        </div>
+      </div>
+
+      <!-- Interactive Controls -->
+      <div class="section-box">
+        <div class="section-head">
+          <span class="section-label">공정 파라미터 제어</span>
+          <span class="section-meta">LIVE</span>
+        </div>
+        <div class="control-group">
+          <div class="slider-row">
+            <div class="slider-head">
+              <span class="slider-label">CO₂ 레이저 / EUV 출력</span>
+              <span class="slider-val" id="ctrl-power-txt">350 W</span>
+            </div>
+            <input type="range" id="slider-power" min="150" max="600" step="10" value="350" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <span class="slider-label">스캔 속도 (Step &amp; Scan)</span>
+              <span class="slider-val" id="ctrl-speed-txt">1.0×</span>
+            </div>
+            <input type="range" id="slider-speed" min="0.2" max="2.2" step="0.1" value="1.0" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <span class="slider-label">투영 광학계 개구수 (NA)</span>
+            </div>
+            <div class="segmented" role="group" aria-label="Numerical Aperture">
+              <button class="seg-btn active" id="btn-na-033" data-na="0.33">
+                <span class="seg-main">NA 0.33</span>
+                <span class="seg-sub">표준 · 13nm CD</span>
+              </button>
+              <button class="seg-btn" id="btn-na-055" data-na="0.55">
+                <span class="seg-main">High-NA 0.55</span>
+                <span class="seg-sub">초미세 · 8nm CD</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Floating Camera & View Controls Dock -->
+  <nav class="bottom-dock" aria-label="Camera and View Controls">
+    <div class="dock-group">
+      <button class="dock-btn active" data-cam="overview">전체 뷰</button>
+      <button class="dock-btn" data-cam="source">EUV 광원</button>
+      <button class="dock-btn" data-cam="pob">투영 광학계</button>
+      <button class="dock-btn" data-cam="wafer">웨이퍼 스테이지</button>
+    </div>
+    <div class="dock-divider"></div>
+    <div class="dock-group">
+      <button class="dock-toggle" id="toggle-xray">X-Ray 투시</button>
+      <button class="dock-toggle on" id="toggle-beams">광선 경로</button>
+      <button class="dock-toggle on" id="toggle-labels">3D 라벨</button>
+    </div>
+  </nav>
+
+  <!-- Three.js ES Module CDN -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. STATE & PARAMETERS
+    // =========================================================================
+    const state = {
+      paused: false,
+      powerW: 350,         // 150 - 600 W
+      scanSpeed: 1.0,      // 0.2 - 2.2 x
+      na: 0.33,            // 0.33 or 0.55
+      xrayMode: false,
+      showBeams: true,
+      showLabels: true,
+      activeCam: 'overview',
+      simTime: 0,
+      scanPhase: 0,        // continuous scan phase
+      dieIndex: 0
+    };
+
+    // =========================================================================
+    // 2. THREE.JS SCENE, RENDERER & STUDIO LIGHTING
+    // =========================================================================
+    const container = document.getElementById('viewport');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog('#e6edf5', 22, 48);
+
+    const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(1.2, 1.5, 16.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.065;
+    controls.minDistance = 3.2;
+    controls.maxDistance = 26;
+    controls.target.set(0.0, 0.6, 0.0);
+
+    // Smooth camera preset animation
+    const camPresets = {
+      overview: { pos: new THREE.Vector3(1.2, 1.4, 16.4), target: new THREE.Vector3(0.0, 0.6, 0.0) },
+      source:   { pos: new THREE.Vector3(-2.6, -2.5, 5.4), target: new THREE.Vector3(-2.0, -3.1, 0.0) },
+      pob:      { pos: new THREE.Vector3(2.8, 2.3, 6.2), target: new THREE.Vector3(0.6, 2.0, 0.0) },
+      wafer:    { pos: new THREE.Vector3(2.8, -0.5, 4.6), target: new THREE.Vector3(0.6, -2.1, 0.0) }
+    };
+    let camLerpActive = false;
+    let camDestPos = camPresets.overview.pos.clone();
+    let camDestTarget = camPresets.overview.target.clone();
+
+    controls.addEventListener('start', () => {
+      camLerpActive = false;
+    });
+
+    // Studio Lighting (Bright, Crisp CAD Look)
+    const hemiLight = new THREE.HemisphereLight('#ffffff', '#b8c8dc', 1.15);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight('#ffffff', 1.55);
+    keyLight.position.set(9, 14, 11);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 36;
+    const d = 9;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight('#cfe4ff', 0.7);
+    fillLight.position.set(-10, 4, 8);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight('#d8ccff', 0.6);
+    rimLight.position.set(-3, 8, -10);
+    scene.add(rimLight);
+
+    // Dynamic EUV Plasma Point Light
+    const plasmaLight = new THREE.PointLight('#00d4ff', 4.5, 7.5, 1.6);
+    plasmaLight.position.set(-2.2, -3.35, 0);
+    scene.add(plasmaLight);
+
+    // Dynamic Wafer Exposure Spot Light
+    const waferSpotLight = new THREE.PointLight('#7b5cff', 2.4, 4.0, 1.8);
+    waferSpotLight.position.set(0.6, -1.65, 0);
+    scene.add(waferSpotLight);
+
+    // =========================================================================
+    // 3. SHARED CAD MATERIALS
+    // =========================================================================
+    const matAluminum = new THREE.MeshStandardMaterial({
+      color: '#d8e0ea', metalness: 0.45, roughness: 0.34
+    });
+    const matTitanium = new THREE.MeshStandardMaterial({
+      color: '#8f9eb2', metalness: 0.65, roughness: 0.28
+    });
+    const matDarkFrame = new THREE.MeshStandardMaterial({
+      color: '#2c3544', metalness: 0.35, roughness: 0.48
+    });
+    const matCopper = new THREE.MeshStandardMaterial({
+      color: '#c98e4b', metalness: 0.78, roughness: 0.25
+    });
+    const matMirrorFace = new THREE.MeshStandardMaterial({
+      color: '#cbe8ff', metalness: 0.92, roughness: 0.08, emissive: '#0a2540', emissiveIntensity: 0.35
+    });
+    const matCutawayShell = new THREE.MeshStandardMaterial({
+      color: '#e5ecf4', metalness: 0.3, roughness: 0.4, side: THREE.DoubleSide
+    });
+    const matXrayShell = new THREE.MeshPhysicalMaterial({
+      color: '#7cc8ff', metalness: 0.1, roughness: 0.2, transparent: true, opacity: 0.14,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+    const matXrayWire = new THREE.MeshBasicMaterial({
+      color: '#3b82f6', wireframe: true, transparent: true, opacity: 0.18
+    });
+
+    // =========================================================================
+    // 4. STUDIO FLOOR & VIBRATION-ISOLATED GRANITE BASE
+    // =========================================================================
+    const floorGeo = new THREE.PlaneGeometry(60, 60);
+    const floorMat = new THREE.ShadowMaterial({ opacity: 0.12 });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -4.95;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const gridHelper = new THREE.GridHelper(32, 32, '#94a3b8', '#cbd5e1');
+    gridHelper.position.y = -4.94;
+    gridHelper.material.opacity = 0.45;
+    gridHelper.material.transparent = true;
+    scene.add(gridHelper);
+
+    const machineRoot = new THREE.Group();
+    scene.add(machineRoot);
+
+    // Base Pedestal
+    const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.45, 5.2), matDarkFrame);
+    basePlinth.position.set(-0.2, -4.7, 0);
+    basePlinth.receiveShadow = true;
+    basePlinth.castShadow = true;
+    machineRoot.add(basePlinth);
+
+    const baseTopPlate = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.12, 4.8), matTitanium);
+    baseTopPlate.position.set(-0.2, -4.42, 0);
+    machineRoot.add(baseTopPlate);
+
+    // Air-mount Vibration Isolators (4 corners)
+    [[-3.7, -2.0], [3.3, -2.0], [-3.7, 2.0], [3.3, 2.0]].forEach(([x, z]) => {
+      const iso = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.38, 20), matCopper);
+      iso.position.set(x, -4.72, z);
+      machineRoot.add(iso);
+    });
+
+    // =========================================================================
+    // 5. OUTER VACUUM CHAMBER HOUSING (CUTAWAY & X-RAY TOGGLE)
+    // =========================================================================
+    const cutawayGroup = new THREE.Group();
+    const xrayGroup = new THREE.Group();
+    machineRoot.add(cutawayGroup);
+    machineRoot.add(xrayGroup);
+
+    // Back-half cylindrical cutaway vacuum chamber
+    const mainVesselGeo = new THREE.CylinderGeometry(4.15, 4.35, 10.1, 48, 1, true, Math.PI * 0.65, Math.PI * 1.15);
+    const mainVesselCut = new THREE.Mesh(mainVesselGeo, matCutawayShell);
+    mainVesselCut.position.set(-0.2, 0.65, 0);
+    mainVesselCut.receiveShadow = true;
+    cutawayGroup.add(mainVesselCut);
+
+    // Structural external ribs on cutaway shell
+    [-3.6, -1.2, 1.4, 3.8, 5.4].forEach((y) => {
+      const ribGeo = new THREE.TorusGeometry(4.25, 0.08, 10, 48, Math.PI * 1.15);
+      const rib = new THREE.Mesh(ribGeo, matTitanium);
+      rib.rotation.x = Math.PI / 2;
+      rib.rotation.z = Math.PI * 0.15;
+      rib.position.set(-0.2, y, 0);
+      cutawayGroup.add(rib);
+    });
+
+    // Cutaway edge trim (clean precision red/dark-slate section face)
+    const sectionTrimMat = new THREE.MeshStandardMaterial({ color: '#475569', metalness: 0.4, roughness: 0.5 });
+    const capTopCut = new THREE.Mesh(new THREE.RingGeometry(2.6, 4.18, 48, 1, Math.PI * 0.15, Math.PI * 1.15), matAluminum);
+    capTopCut.rotation.x = -Math.PI / 2;
+    capTopCut.position.set(-0.2, 5.7, 0);
+    cutawayGroup.add(capTopCut);
+
+    // Full X-Ray Shell (shown only when X-Ray mode is ON)
+    const fullVesselGeo = new THREE.CylinderGeometry(4.15, 4.35, 10.1, 36, 6, false);
+    const fullVesselGlass = new THREE.Mesh(fullVesselGeo, matXrayShell);
+    fullVesselGlass.position.set(-0.2, 0.65, 0);
+    const fullVesselWire = new THREE.Mesh(fullVesselGeo, matXrayWire);
+    fullVesselWire.position.set(-0.2, 0.65, 0);
+    xrayGroup.add(fullVesselGlass, fullVesselWire);
+    xrayGroup.visible = false;
+
+    // Internal Metrology Vertical Columns (connecting base to reticle gantry)
+    [[-3.2, -1.6], [2.8, -1.6], [2.8, 1.5]].forEach(([x, z]) => {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 9.7, 16), matTitanium);
+      col.position.set(x, 0.45, z);
+      col.castShadow = true;
+      machineRoot.add(col);
+    });
+
+    // =========================================================================
+    // 6. MODULE A: LPP EUV SOURCE (LOWER-LEFT)
+    // =========================================================================
+    const sourceCenter = new THREE.Vector3(-2.2, -3.35, 0);
+    const sourceGroup = new THREE.Group();
+    machineRoot.add(sourceGroup);
+
+    // Inner X-Ray materials (distinct crisp cyan-blue tint for inner cylinders)
+    const matInnerXrayGlass = new THREE.MeshPhysicalMaterial({
+      color: '#38bdf8', metalness: 0.08, roughness: 0.18, transparent: true, opacity: 0.16,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+    const matInnerXrayWire = new THREE.MeshBasicMaterial({
+      color: '#0284c7', wireframe: true, transparent: true, opacity: 0.24, depthWrite: false
+    });
+    const matDoubleTitanium = matTitanium.clone();
+    matDoubleTitanium.side = THREE.DoubleSide;
+    const matDoubleAluminum = matAluminum.clone();
+    matDoubleAluminum.side = THREE.DoubleSide;
+
+    // Source Vacuum Vessel (Cutaway vs Full X-Ray)
+    const srcCutawayGroup = new THREE.Group();
+    const srcVessel = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.45, 1.45, 2.35, 32, 1, true, Math.PI * 0.72, Math.PI * 1.1),
+      matDoubleTitanium
+    );
+    srcVessel.position.set(-2.2, -3.15, 0);
+    srcCutawayGroup.add(srcVessel);
+    sourceGroup.add(srcCutawayGroup);
+
+    const srcXrayGroup = new THREE.Group();
+    const srcFullGeo = new THREE.CylinderGeometry(1.45, 1.45, 2.35, 28, 3, true);
+    const srcXrayGlass = new THREE.Mesh(srcFullGeo, matInnerXrayGlass);
+    srcXrayGlass.position.set(-2.2, -3.15, 0);
+    const srcXrayWire = new THREE.Mesh(srcFullGeo, matInnerXrayWire);
+    srcXrayWire.position.set(-2.2, -3.15, 0);
+    srcXrayGroup.add(srcXrayGlass, srcXrayWire);
+    srcXrayGroup.visible = false;
+    sourceGroup.add(srcXrayGroup);
+
+    // Ellipsoidal Collector Mirror (LatheGeometry)
+    const collectorPts = [];
+    for (let i = 0; i <= 18; i++) {
+      const t = i / 18;
+      const r = 0.22 + t * 1.05; // central hole for CO2 laser
+      const y = 0.34 * t * t;
+      collectorPts.push(new THREE.Vector2(r, y));
+    }
+    const collectorGeo = new THREE.LatheGeometry(collectorPts, 40);
+    const collectorMirror = new THREE.Mesh(collectorGeo, matMirrorFace);
+    collectorMirror.position.set(-2.48, -3.88, 0);
+    collectorMirror.rotation.z = -0.42; // aimed toward Intermediate Focus (-1.4, -1.6, 0)
+    sourceGroup.add(collectorMirror);
+
+    // Collector Mirror Copper Cooling Backplate
+    const collectorBack = new THREE.Mesh(collectorGeo, matCopper);
+    collectorBack.position.copy(collectorMirror.position).add(new THREE.Vector3(-0.04, -0.05, 0));
+    collectorBack.rotation.copy(collectorMirror.rotation);
+    collectorBack.scale.set(1.02, 1.0, 1.02);
+    sourceGroup.add(collectorBack);
+
+    // Tin Droplet Generator Nozzle (above plasma focus)
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.05, 0.55, 16), matDarkFrame);
+    nozzle.position.set(-2.2, -2.05, 0);
+    sourceGroup.add(nozzle);
+
+    // Tin Droplet Catcher (below plasma focus)
+    const catcher = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, 0.35, 16), matDarkFrame);
+    catcher.position.set(-2.2, -4.18, 0);
+    sourceGroup.add(catcher);
+
+    // Falling Tin (Sn) Droplets Pool
+    const droplets = [];
+    const dropletGeo = new THREE.SphereGeometry(0.036, 12, 12);
+    const dropletMat = new THREE.MeshStandardMaterial({ color: '#e2ecf8', metalness: 0.95, roughness: 0.1 });
+    for (let i = 0; i < 10; i++) {
+      const dMesh = new THREE.Mesh(dropletGeo, dropletMat);
+      dMesh.userData.offset = i / 10;
+      sourceGroup.add(dMesh);
+      droplets.push(dMesh);
+    }
+
+    // CO2 Drive Laser Emitter Barrel & Beam
+    const co2Emitter = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.75, 16), matDarkFrame);
+    co2Emitter.position.set(-3.35, -4.05, 0);
+    co2Emitter.rotation.z = -Math.PI / 2 + 0.56;
+    sourceGroup.add(co2Emitter);
+
+    const co2Start = new THREE.Vector3(-3.15, -3.92, 0);
+    const co2Dir = new THREE.Vector3().subVectors(sourceCenter, co2Start);
+    const co2Len = co2Dir.length();
+    const co2BeamGeo = new THREE.CylinderGeometry(0.015, 0.045, co2Len, 12);
+    const co2BeamMat = new THREE.MeshBasicMaterial({
+      color: '#ff5226', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const co2Beam = new THREE.Mesh(co2BeamGeo, co2BeamMat);
+    co2Beam.position.copy(co2Start).addScaledVector(co2Dir, 0.5);
+    co2Beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), co2Dir.clone().normalize());
+    sourceGroup.add(co2Beam);
+
+    // EUV Plasma Core + Expanding Halo
+    const plasmaCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 20, 20),
+      new THREE.MeshBasicMaterial({ color: '#ffffff' })
+    );
+    plasmaCore.position.copy(sourceCenter);
+    sourceGroup.add(plasmaCore);
+
+    const plasmaHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.28, 20, 20),
+      new THREE.MeshBasicMaterial({
+        color: '#00d4ff', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    );
+    plasmaHalo.position.copy(sourceCenter);
+    sourceGroup.add(plasmaHalo);
+
+    // Intermediate Focus (IF) Aperture Plate
+    const ifRing = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.06, 12, 24), matDarkFrame);
+    ifRing.position.set(-1.4, -1.6, 0);
+    ifRing.rotation.x = Math.PI / 2;
+    ifRing.rotation.y = -0.35;
+    sourceGroup.add(ifRing);
+
+    // =========================================================================
+    // 7. HELPER: ORIENTED BRAGG MIRROR & VOLUMETRIC EUV BEAM SEGMENT
+    // =========================================================================
+    function createOrientedMirror(pos, incomingFrom, outgoingTo, radius = 0.52, isCurved = false) {
+      const group = new THREE.Group();
+      group.position.copy(pos);
+
+      const vIn = new THREE.Vector3().subVectors(incomingFrom, pos).normalize();
+      const vOut = new THREE.Vector3().subVectors(outgoingTo, pos).normalize();
+      const normal = new THREE.Vector3().addVectors(vIn, vOut).normalize();
+
+      // Mirror substrate (titanium housing + Mo/Si reflective face)
+      const mirrorMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius, radius * 1.05, 0.12, 32),
+        matTitanium
+      );
+      mirrorMesh.castShadow = true;
+      group.add(mirrorMesh);
+
+      let faceGeo;
+      if (isCurved) {
+        // True shallow concave aspheric Mo/Si mirror dish
+        const pts = [];
+        for (let i = 0; i <= 12; i++) {
+          const t = i / 12;
+          pts.push(new THREE.Vector2(t * radius * 0.94, 0.035 + 0.045 * t * t));
+        }
+        faceGeo = new THREE.LatheGeometry(pts, 32);
+      } else {
+        faceGeo = new THREE.CylinderGeometry(radius * 0.92, radius * 0.92, 0.03, 32);
+      }
+      const faceMat = isCurved ? matMirrorFace.clone() : matMirrorFace;
+      if (isCurved) faceMat.side = THREE.DoubleSide;
+      const faceMesh = new THREE.Mesh(faceGeo, faceMat);
+      if (!isCurved) faceMesh.position.y = 0.065;
+      group.add(faceMesh);
+
+      // Trim ring
+      const trim = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.028, 10, 32), matCopper);
+      trim.rotation.x = Math.PI / 2;
+      trim.position.y = 0.06;
+      group.add(trim);
+
+      // Align local +Y axis with computed bisector normal
+      group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+      return group;
+    }
+
+    const beamGroup = new THREE.Group();
+    machineRoot.add(beamGroup);
+    const beamMaterials = [];
+    const pulseParticles = [];
+
+    function addBeamSegment(pA, pB, rA, rB, colorHex = '#00d4ff', haloHex = '#7b5cff') {
+      const dir = new THREE.Vector3().subVectors(pB, pA);
+      const len = dir.length();
+      const mid = new THREE.Vector3().addVectors(pA, pB).multiplyScalar(0.5);
+      const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+
+      // Inner bright core
+      const coreMat = new THREE.MeshBasicMaterial({
+        color: colorHex, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(rB * 0.45, rA * 0.45, len, 18, 1, true), coreMat);
+      core.position.copy(mid);
+      core.quaternion.copy(quat);
+      beamGroup.add(core);
+
+      // Outer volumetric halo
+      const haloMat = new THREE.MeshBasicMaterial({
+        color: haloHex, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+      });
+      const halo = new THREE.Mesh(new THREE.CylinderGeometry(rB, rA, len, 20, 1, true), haloMat);
+      halo.position.copy(mid);
+      halo.quaternion.copy(quat);
+      beamGroup.add(halo);
+
+      beamMaterials.push({ coreMat, haloMat, baseCore: 0.48, baseHalo: 0.22 });
+
+      // Animated photon pulse ring traveling along segment
+      const ringGeo = new THREE.TorusGeometry((rA + rB) * 0.42, 0.022, 8, 20);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#a5f3fc', transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.clone().normalize());
+      beamGroup.add(ring);
+      pulseParticles.push({ mesh: ring, pA: pA.clone(), pB: pB.clone(), phase: Math.random() });
+    }
+
+    // =========================================================================
+    // 8. MODULE B: ILLUMINATOR OPTICS (BRAGG MIRRORS)
+    // =========================================================================
+    const P_COLLECTOR = new THREE.Vector3(-2.44, -3.80, 0);
+    const P_IF        = new THREE.Vector3(-1.4, -1.6, 0);
+    const P_M1        = new THREE.Vector3(-2.1,  0.35, 0);
+    const P_M2        = new THREE.Vector3(-0.75, 2.05, 0);
+    const P_M3        = new THREE.Vector3(-1.65, 3.65, 0);
+    const P_RETICLE   = new THREE.Vector3(0.6,  4.64, 0);
+
+    // Collector → IF → M1 → M2 → M3 → Reticle
+    machineRoot.add(createOrientedMirror(P_M1, P_IF, P_M2, 0.56, false));
+    machineRoot.add(createOrientedMirror(P_M2, P_M1, P_M3, 0.54, false));
+    machineRoot.add(createOrientedMirror(P_M3, P_M2, P_RETICLE, 0.58, false));
+
+    // Illuminator beam segments (Collector dish gathers plasma light and converges to IF)
+    addBeamSegment(P_COLLECTOR, P_IF, 0.90, 0.13, '#00d4ff', '#38bdf8');
+    addBeamSegment(P_IF, P_M1, 0.13, 0.36, '#00d4ff', '#4f8cff');
+    addBeamSegment(P_M1, P_M2, 0.34, 0.30, '#22d3ee', '#6366f1');
+    addBeamSegment(P_M2, P_M3, 0.30, 0.34, '#38bdf8', '#7b5cff');
+    addBeamSegment(P_M3, P_RETICLE, 0.32, 0.24, '#60a5fa', '#8b5cf6');
+
+    // =========================================================================
+    // 9. MODULE C: RETICLE (PHOTOMASK) STAGE (TOP)
+    // =========================================================================
+    const reticleGantry = new THREE.Group();
+    reticleGantry.position.set(0.6, 4.95, 0);
+    machineRoot.add(reticleGantry);
+
+    // Fixed Magnetic Gantry Rails
+    const railGeo = new THREE.BoxGeometry(3.4, 0.14, 0.18);
+    const railFront = new THREE.Mesh(railGeo, matDarkFrame);
+    railFront.position.set(0, 0.18, 0.82);
+    const railBack = new THREE.Mesh(railGeo, matDarkFrame);
+    railBack.position.set(0, 0.18, -0.82);
+    reticleGantry.add(railFront, railBack);
+
+    // Moving Reticle Chuck + Reflective Photomask
+    const reticleStage = new THREE.Group();
+    reticleStage.position.set(0, -0.18, 0);
+    reticleGantry.add(reticleStage);
+
+    const reticleFrame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.18, 1.45), matAluminum);
+    reticleFrame.castShadow = true;
+    reticleStage.add(reticleFrame);
+
+    // Procedural Photomask Circuit Texture (4x circuit pattern)
+    const maskCanvas = document.createElement('canvas');
+    maskCanvas.width = 256;
+    maskCanvas.height = 256;
+    const mCtx = maskCanvas.getContext('2d');
+    mCtx.fillStyle = '#1e293b';
+    mCtx.fillRect(0, 0, 256, 256);
+    mCtx.strokeStyle = '#d4a359';
+    mCtx.lineWidth = 2;
+    for (let i = 16; i < 240; i += 14) {
+      mCtx.beginPath();
+      mCtx.moveTo(16, i);
+      mCtx.lineTo(240, i);
+      mCtx.stroke();
+      mCtx.beginPath();
+      mCtx.moveTo(i, 16);
+      mCtx.lineTo(i, 240);
+      mCtx.stroke();
+    }
+    mCtx.fillStyle = '#38bdf8';
+    for (let x = 24; x < 232; x += 28) {
+      for (let y = 24; y < 232; y += 28) {
+        mCtx.fillRect(x, y, 10, 6);
+      }
+    }
+    const maskTex = new THREE.CanvasTexture(maskCanvas);
+    const photomask = new THREE.Mesh(
+      new THREE.BoxGeometry(1.18, 0.04, 1.18),
+      new THREE.MeshStandardMaterial({ map: maskTex, metalness: 0.85, roughness: 0.18 })
+    );
+    photomask.position.y = -0.11;
+    reticleStage.add(photomask);
+
+    // =========================================================================
+    // 10. MODULE D: PROJECTION OPTICS BOX (POB — CENTER-RIGHT)
+    // =========================================================================
+    const pobGroup = new THREE.Group();
+    pobGroup.position.set(0.6, 2.0, 0);
+    machineRoot.add(pobGroup);
+
+    // POB Cutaway Barrel + Stiffening Flanges
+    const pobCutawayGroup = new THREE.Group();
+    const pobOuterCut = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.42, 1.52, 3.65, 40, 1, true, Math.PI * 0.62, Math.PI * 1.25),
+      matDoubleAluminum
+    );
+    pobOuterCut.castShadow = true;
+    pobOuterCut.receiveShadow = true;
+    pobCutawayGroup.add(pobOuterCut);
+
+    [-1.72, -0.6, 0.6, 1.72].forEach((y, idx) => {
+      const r = idx === 0 ? 1.56 : 1.48;
+      const flange = new THREE.Mesh(new THREE.TorusGeometry(r, 0.075, 12, 40, Math.PI * 1.25), matTitanium);
+      flange.rotation.x = Math.PI / 2;
+      flange.rotation.z = Math.PI * 0.12;
+      flange.position.y = y;
+      pobCutawayGroup.add(flange);
+    });
+    pobGroup.add(pobCutawayGroup);
+
+    // Full 360° Translucent X-Ray POB Barrel + Rings
+    const pobXrayGroup = new THREE.Group();
+    const pobFullGeo = new THREE.CylinderGeometry(1.42, 1.52, 3.65, 32, 4, true);
+    const pobXrayGlass = new THREE.Mesh(pobFullGeo, matInnerXrayGlass);
+    const pobXrayWire = new THREE.Mesh(pobFullGeo, matInnerXrayWire);
+    pobXrayGroup.add(pobXrayGlass, pobXrayWire);
+    [-1.72, -0.6, 0.6, 1.72].forEach((y, idx) => {
+      const r = idx === 0 ? 1.56 : 1.48;
+      const xRing = new THREE.Mesh(new THREE.TorusGeometry(r, 0.045, 10, 36), matInnerXrayGlass);
+      xRing.rotation.x = Math.PI / 2;
+      xRing.position.y = y;
+      pobXrayGroup.add(xRing);
+    });
+    pobXrayGroup.visible = false;
+    pobGroup.add(pobXrayGroup);
+
+    // Lower Aperture Ring (Scales dynamically with NA 0.33 vs High-NA 0.55!)
+    const pobApertureRing = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.09, 14, 32), matDarkFrame);
+    pobApertureRing.rotation.x = Math.PI / 2;
+    pobApertureRing.position.y = -1.82;
+    pobGroup.add(pobApertureRing);
+
+    // POB Internal Folded Mirror Path (World Coordinates)
+    const P_POB1 = new THREE.Vector3(1.22, 3.25, 0);
+    const P_POB2 = new THREE.Vector3(0.02, 2.55, 0);
+    const P_POB3 = new THREE.Vector3(1.18, 1.80, 0);
+    const P_POB4 = new THREE.Vector3(0.12, 1.05, 0);
+    const P_POB5 = new THREE.Vector3(0.92, 0.62, 0);
+    const WAFER_RADIUS = 1.115;
+    const WAFER_SURFACE_Y = -1.988; // exact top surface of silicon wafer in world Y
+    const P_POB6 = new THREE.Vector3(0.60, 1.38, 0); // Final Large Concave Mirror
+    const P_WAFER = new THREE.Vector3(0.60, WAFER_SURFACE_Y, 0);
+
+    machineRoot.add(createOrientedMirror(P_POB1, P_RETICLE, P_POB2, 0.44, true));
+    machineRoot.add(createOrientedMirror(P_POB2, P_POB1, P_POB3, 0.48, true));
+    machineRoot.add(createOrientedMirror(P_POB3, P_POB2, P_POB4, 0.46, true));
+    machineRoot.add(createOrientedMirror(P_POB4, P_POB3, P_POB5, 0.44, true));
+    machineRoot.add(createOrientedMirror(P_POB5, P_POB4, P_POB6, 0.38, false));
+
+    // Final Large Concave Objective Mirror (scales with NA)
+    const finalObjectiveMirror = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.76, 0.82, 0.14, 36),
+      matMirrorFace
+    );
+    finalObjectiveMirror.position.copy(P_POB6);
+    machineRoot.add(finalObjectiveMirror);
+
+    const finalObjRim = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.04, 12, 36), matCopper);
+    finalObjRim.rotation.x = Math.PI / 2;
+    finalObjRim.position.copy(P_POB6);
+    machineRoot.add(finalObjRim);
+
+    // POB Beam Segments (4× Demagnifying)
+    addBeamSegment(P_RETICLE, P_POB1, 0.24, 0.22, '#60a5fa', '#8b5cf6');
+    addBeamSegment(P_POB1, P_POB2, 0.22, 0.28, '#38bdf8', '#7b5cff');
+    addBeamSegment(P_POB2, P_POB3, 0.28, 0.24, '#22d3ee', '#7b5cff');
+    addBeamSegment(P_POB3, P_POB4, 0.24, 0.26, '#00d4ff', '#6d4aff');
+    addBeamSegment(P_POB4, P_POB5, 0.26, 0.18, '#00d4ff', '#7b5cff');
+    addBeamSegment(P_POB5, P_POB6, 0.18, 0.48, '#00d4ff', '#7b5cff');
+
+    // Final Focusing Exposure Cone onto Wafer (Dynamic NA morph!)
+    const coneLen = P_POB6.y - P_WAFER.y;
+    const finalConeMat = new THREE.MeshBasicMaterial({
+      color: '#00d4ff', transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+    });
+    const finalConeCoreMat = new THREE.MeshBasicMaterial({
+      color: '#a855f7', transparent: true, opacity: 0.52, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const finalConeGeo = new THREE.CylinderGeometry(0.62, 0.045, coneLen, 32, 1, true);
+    const finalConeMesh = new THREE.Mesh(finalConeGeo, finalConeMat);
+    finalConeMesh.position.set(0.6, (P_POB6.y + P_WAFER.y) * 0.5, 0);
+    beamGroup.add(finalConeMesh);
+
+    const finalConeCore = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.02, coneLen, 24, 1, true), finalConeCoreMat);
+    finalConeCore.position.copy(finalConeMesh.position);
+    beamGroup.add(finalConeCore);
+
+    // =========================================================================
+    // 11. MODULE E: MAGNETIC LEVITATION WAFER STAGE & 300mm SILICON WAFER
+    // =========================================================================
+    const waferStation = new THREE.Group();
+    waferStation.position.set(0.6, -2.55, 0);
+    machineRoot.add(waferStation);
+
+    // MagLev Stator Base (Copper Coil Array)
+    const statorBase = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.24, 2.8), matDarkFrame);
+    statorBase.position.y = -0.35;
+    statorBase.receiveShadow = true;
+    waferStation.add(statorBase);
+
+    for (let cx = -1.1; cx <= 1.1; cx += 0.55) {
+      const coil = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 2.2), matCopper);
+      coil.position.set(cx, -0.21, 0);
+      waferStation.add(coil);
+    }
+
+    // Moving MagLev Chuck + 300mm Wafer
+    const waferMover = new THREE.Group();
+    waferMover.position.set(0, 0.38, 0);
+    waferStation.add(waferMover);
+
+    const waferChuck = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.32, 0.26, 40), matAluminum);
+    waferChuck.castShadow = true;
+    waferChuck.receiveShadow = true;
+    waferMover.add(waferChuck);
+
+    // Dynamic 300mm Wafer Canvas Texture (Die Grid + Live Exposure Glow)
+    const waferCanvas = document.createElement('canvas');
+    waferCanvas.width = 512;
+    waferCanvas.height = 512;
+    const wCtx = waferCanvas.getContext('2d');
+    const waferTexture = new THREE.CanvasTexture(waferCanvas);
+    waferTexture.anisotropy = 4;
+
+    // Build circular wafer die map (7x7 grid in serpentine step-and-scan order)
+    // Exact 1:1 planar UV mapping with CircleGeometry(WAFER_RADIUS) rotated -PI/2 around X:
+    //   worldX = ((px - 256) / 256) * WAFER_RADIUS
+    //   worldZ = ((py - 256) / 256) * WAFER_RADIUS
+    const dies = [];
+    const gridN = 7;
+    const cell = 54;
+    const diePxSize = cell * 0.88;
+    const dieWorldSize = (diePxSize / 256) * WAFER_RADIUS;
+    const dieHalfW = dieWorldSize * 0.5;
+    const startXY = 256 - (gridN * cell) / 2;
+
+    for (let r = 0; r < gridN; r++) {
+      const rowDies = [];
+      for (let c = 0; c < gridN; c++) {
+        const cx = startXY + (c + 0.5) * cell;
+        const cy = startXY + (r + 0.5) * cell;
+        const dist = Math.hypot(cx - 256, cy - 256);
+        if (dist < 212) {
+          rowDies.push({
+            r, c, cx, cy,
+            worldX: ((cx - 256) / 256) * WAFER_RADIUS,
+            worldZ: ((cy - 256) / 256) * WAFER_RADIUS
+          });
+        }
+      }
+      if (r % 2 === 1) rowDies.reverse(); // Serpentine row traversal
+      dies.push(...rowDies);
+    }
+
+    // Exposure Slit Glow on Wafer Surface (narrow in X, exact die height in Z)
+    const slitGlowMat = new THREE.MeshBasicMaterial({
+      color: '#9efcff', transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const slitGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.036, dieWorldSize),
+      slitGlowMat
+    );
+    slitGlow.rotation.x = -Math.PI / 2;
+    slitGlow.position.set(0.6, WAFER_SURFACE_Y + 0.006, 0);
+    beamGroup.add(slitGlow);
+
+    function redrawWaferTexture(activeDieIdx, scanProgress, scanDir) {
+      wCtx.clearRect(0, 0, 512, 512);
+      // Silicon wafer substrate gradient (exact full 256px radius = WAFER_RADIUS)
+      const grad = wCtx.createRadialGradient(220, 210, 20, 256, 256, 256);
+      grad.addColorStop(0, '#30435e');
+      grad.addColorStop(0.65, '#1d2b40');
+      grad.addColorStop(1, '#111927');
+      wCtx.fillStyle = grad;
+      wCtx.beginPath();
+      wCtx.arc(256, 256, 255, 0, Math.PI * 2);
+      wCtx.fill();
+
+      // Subtle wafer rim
+      wCtx.strokeStyle = '#64748b';
+      wCtx.lineWidth = 4;
+      wCtx.stroke();
+
+      // Draw each die
+      dies.forEach((die, idx) => {
+        const x = die.cx - diePxSize * 0.5;
+        const y = die.cy - diePxSize * 0.5;
+        const s = diePxSize;
+
+        if (idx < activeDieIdx) {
+          // Completed exposed die (luminous cyan-violet metallic finish)
+          wCtx.fillStyle = 'rgba(0, 195, 255, 0.34)';
+          wCtx.fillRect(x, y, s, s);
+          wCtx.strokeStyle = '#38bdf8';
+          wCtx.lineWidth = 1.4;
+          wCtx.strokeRect(x, y, s, s);
+          // Micro-circuit lines
+          wCtx.fillStyle = 'rgba(168, 85, 247, 0.58)';
+          wCtx.fillRect(x + 6, y + 8, s - 12, 4);
+          wCtx.fillRect(x + 6, y + 18, s - 18, 4);
+          wCtx.fillRect(x + 6, y + 28, s - 10, 4);
+        } else if (idx === activeDieIdx) {
+          // Currently exposing die (exact slit sweep matched to scanDir!)
+          wCtx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+          wCtx.fillRect(x, y, s, s);
+          if (scanProgress > 0.001) {
+            const litW = s * Math.min(1, scanProgress);
+            wCtx.fillStyle = 'rgba(0, 235, 255, 0.72)';
+            if (scanDir >= 0) {
+              // Left -> Right sweep
+              wCtx.fillRect(x, y, litW, s);
+              wCtx.fillStyle = '#ffffff';
+              wCtx.fillRect(x + litW - 2.5, y, 4, s);
+            } else {
+              // Right -> Left sweep
+              wCtx.fillRect(x + s - litW, y, litW, s);
+              wCtx.fillStyle = '#ffffff';
+              wCtx.fillRect(x + s - litW - 1.5, y, 4, s);
+            }
+          }
+          wCtx.strokeStyle = '#7df9ff';
+          wCtx.lineWidth = 2;
+          wCtx.strokeRect(x, y, s, s);
+        } else {
+          // Unexposed raw silicon die outline
+          wCtx.fillStyle = 'rgba(148, 163, 184, 0.08)';
+          wCtx.fillRect(x, y, s, s);
+          wCtx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+          wCtx.lineWidth = 1;
+          wCtx.strokeRect(x, y, s, s);
+        }
+      });
+
+      waferTexture.needsUpdate = true;
+    }
+
+    // Wafer silicon body (solid rim) + dedicated top CircleGeometry for exact planar UV mapping
+    const waferBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(WAFER_RADIUS, WAFER_RADIUS, 0.04, 48),
+      matTitanium
+    );
+    waferBody.position.y = 0.16; // top at local y = 0.18 => world y = -2.55 + 0.38 + 0.18 = -1.99
+    waferMover.add(waferBody);
+
+    const waferTopSurface = new THREE.Mesh(
+      new THREE.CircleGeometry(WAFER_RADIUS, 64),
+      new THREE.MeshStandardMaterial({
+        map: waferTexture,
+        metalness: 0.62,
+        roughness: 0.22,
+        emissive: '#0c2742',
+        emissiveIntensity: 0.3
+      })
+    );
+    waferTopSurface.rotation.x = -Math.PI / 2;
+    waferTopSurface.position.y = 0.182; // world y = -1.988
+    waferMover.add(waferTopSurface);
+
+    redrawWaferTexture(0, 0, 1);
+
+    // =========================================================================
+    // 12. 3D CALLOUT LABELS (PROJECTED TO SCREEN SPACE)
+    // =========================================================================
+    const calloutLayer = document.getElementById('callout-layer');
+    const calloutDefs = [
+      { id: 'c-source',  pos: new THREE.Vector3(-2.5, -3.35, 0.4), title: 'LPP EUV 광원', sub: 'CO₂ + Sn · 13.5 nm', side: 'left' },
+      { id: 'c-illum',   pos: new THREE.Vector3(-2.1,  1.2,  0.4), title: '조명 광학계 (Illuminator)', sub: 'Mo/Si Bragg Mirrors', side: 'left' },
+      { id: 'c-reticle', pos: new THREE.Vector3( 0.6,  5.15, 0.4), title: '레티클 스테이지', sub: '4× Reflective Mask', side: 'right' },
+      { id: 'c-pob',     pos: new THREE.Vector3( 1.9,  2.1,  0.4), title: '투영 광학계 (POB)', sub: '4× Demagnification', side: 'right' },
+      { id: 'c-wafer',   pos: new THREE.Vector3( 1.7, -2.05, 0.4), title: '300mm 웨이퍼 스테이지', sub: 'MagLev Step-and-Scan', side: 'right' }
+    ];
+
+    const calloutEls = calloutDefs.map((def) => {
+      const el = document.createElement('div');
+      el.className = `callout-item ${def.side === 'left' ? 'left-side' : ''}`;
+      el.innerHTML = `
+        <span class="callout-dot"></span>
+        <span class="callout-line"></span>
+        <div class="callout-tag">
+          <div class="callout-title">${def.title}</div>
+          <div class="callout-sub">${def.sub}</div>
+        </div>
+      `;
+      calloutLayer.appendChild(el);
+      return { def, el };
+    });
+
+    const tmpProj = new THREE.Vector3();
+    function updateCallouts() {
+      if (!state.showLabels) return;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      for (const { def, el } of calloutEls) {
+        tmpProj.copy(def.pos).project(camera);
+        if (tmpProj.z > 1) {
+          el.style.opacity = '0';
+          continue;
+        }
+        const x = (tmpProj.x * 0.5 + 0.5) * w;
+        const y = (-tmpProj.y * 0.5 + 0.5) * h;
+        // Hide gently if behind side HUD panels
+        const inSafeZone = x > 305 && x < w - 305 && y > 68 && y < h - 76;
+        el.style.opacity = inSafeZone ? '1' : '0.18';
+        el.style.transform = `translate(${x}px, ${y}px) translate(${def.side === 'left' ? '-100%' : '0%'}, -50%)`;
+      }
+    }
+
+    // =========================================================================
+    // 13. LIVE SVG GRAPHS (SCAN PROFILE & AERIAL IMAGE / DOF)
+    // =========================================================================
+    const scanReticlePath = document.getElementById('scan-reticle-path');
+    const scanWaferPath = document.getElementById('scan-wafer-path');
+    const scanCursor = document.getElementById('scan-cursor');
+    const scanDotR = document.getElementById('scan-dot-r');
+    const scanDotW = document.getElementById('scan-dot-w');
+    const velReticleEl = document.getElementById('vel-reticle');
+    const velWaferEl = document.getElementById('vel-wafer');
+
+    const STEP_FRAC = 0.22; // 22% step between dies, 78% constant-velocity exposure scan
+
+    function getTrapezoidalVelocity(cyclePos01) {
+      // 2-die full period: [0..0.5) forward (+1), [0.5..1.0) reverse (-1)
+      const half = (cyclePos01 * 2) % 1;
+      const dir = cyclePos01 < 0.5 ? 1 : -1;
+      if (half < STEP_FRAC) return 0; // stepping to next die
+      const s = (half - STEP_FRAC) / (1 - STEP_FRAC);
+      const ramp = 0.14;
+      let env = 1;
+      if (s < ramp) env = s / ramp;
+      else if (s > 1 - ramp) env = (1 - s) / ramp;
+      return dir * env;
+    }
+
+    function buildScanProfilePaths() {
+      let dR = '';
+      let dW = '';
+      const x0 = 24, x1 = 250, midY = 47;
+      for (let i = 0; i <= 120; i++) {
+        const u = i / 120;
+        const x = x0 + u * (x1 - x0);
+        const vNorm = getTrapezoidalVelocity(u);
+        const yR = midY - vNorm * 27;
+        const yW = midY + vNorm * 7.2; // 1/4th amplitude, opposite direction
+        dR += (i === 0 ? 'M' : 'L') + `${x.toFixed(1)},${yR.toFixed(1)} `;
+        dW += (i === 0 ? 'M' : 'L') + `${x.toFixed(1)},${yW.toFixed(1)} `;
+      }
+      scanReticlePath.setAttribute('d', dR);
+      scanWaferPath.setAttribute('d', dW);
+    }
+    buildScanProfilePaths();
+
+    function updateAerialAndDofGraph() {
+      const isHighNA = state.na > 0.4;
+      const powerFactor = state.powerW / 350;
+      const cdNm = isHighNA ? 8 : 13;
+      const dofNm = isHighNA ? 22 : 62;
+
+      document.getElementById('dof-meta').textContent = `CD ${cdNm} nm · DOF ${dofNm} nm`;
+      document.getElementById('top-na-badge').textContent = isHighNA
+        ? 'High-NA 0.55 · 8nm NODE'
+        : 'NA 0.33 · 4× DEMAG';
+
+      // Update POB 3D aperture & cone width + SVG cone
+      const targetConeScale = isHighNA ? 1.48 : 1.0;
+      finalConeMesh.scale.set(targetConeScale, 1, targetConeScale);
+      finalConeCore.scale.set(targetConeScale, 1, targetConeScale);
+      pobApertureRing.scale.set(isHighNA ? 1.32 : 1.0, isHighNA ? 1.32 : 1.0, 1);
+      finalObjectiveMirror.scale.set(isHighNA ? 1.24 : 1.0, 1, isHighNA ? 1.24 : 1.0);
+      finalObjRim.scale.set(isHighNA ? 1.24 : 1.0, isHighNA ? 1.24 : 1.0, 1);
+
+      // Update Left SVG Cone & Angle
+      const halfW = isHighNA ? 23 : 14;
+      document.getElementById('svg-na-cone').setAttribute('points', `${174 - halfW},154 ${174 + halfW},154 174,234`);
+      document.getElementById('svg-na-ray-l').setAttribute('x1', 174 - halfW);
+      document.getElementById('svg-na-ray-r').setAttribute('x1', 174 + halfW);
+      document.getElementById('svg-na-angle-txt').textContent = isHighNA ? 'θ=33.4°' : 'θ=19.3°';
+
+      // Update Aerial Image Intensity Curve (sharper contrast + narrower DOF for High-NA)
+      const sharpness = isHighNA ? 0.0024 : 0.00095;
+      const peakH = Math.min(64, 42 * (0.65 + 0.35 * powerFactor));
+      const baseY = 80;
+      let pathD = '';
+      let areaD = `M 24,${baseY} `;
+      for (let i = 0; i <= 80; i++) {
+        const x = 24 + (i / 80) * 224;
+        const dx = x - 136;
+        // Central main lobe + subtle Airy side lobes
+        const main = Math.exp(-sharpness * dx * dx);
+        const side = 0.08 * Math.cos(dx * (isHighNA ? 0.14 : 0.09)) * Math.exp(-0.00025 * dx * dx);
+        const val = Math.max(0, main + side);
+        const y = baseY - val * peakH;
+        pathD += (i === 0 ? 'M' : 'L') + `${x.toFixed(1)},${y.toFixed(1)} `;
+        areaD += `L ${x.toFixed(1)},${y.toFixed(1)} `;
+      }
+      areaD += `L 248,${baseY} Z`;
+      document.getElementById('aerial-curve').setAttribute('d', pathD);
+      document.getElementById('aerial-area').setAttribute('d', areaD);
+
+      // Update DOF band width
+      const bandHalf = isHighNA ? 18 : 38;
+      const band = document.getElementById('dof-band');
+      band.setAttribute('x', 136 - bandHalf);
+      band.setAttribute('width', bandHalf * 2);
+      document.getElementById('dof-l').setAttribute('x1', 136 - bandHalf);
+      document.getElementById('dof-l').setAttribute('x2', 136 - bandHalf);
+      document.getElementById('dof-r').setAttribute('x1', 136 + bandHalf);
+      document.getElementById('dof-r').setAttribute('x2', 136 + bandHalf);
+    }
+
+    // =========================================================================
+    // 14. UI EVENT BINDINGS
+    // =========================================================================
+    const sliderPower = document.getElementById('slider-power');
+    const sliderSpeed = document.getElementById('slider-speed');
+
+    sliderPower.addEventListener('input', (e) => {
+      state.powerW = Number(e.target.value);
+      document.getElementById('ctrl-power-txt').textContent = `${state.powerW} W`;
+      document.getElementById('val-power').textContent = state.powerW;
+      const dose = Math.round(state.powerW * 0.108);
+      document.getElementById('val-dose').textContent = `DOSE ${dose} mJ/cm²`;
+      updateAerialAndDofGraph();
+    });
+
+    sliderSpeed.addEventListener('input', (e) => {
+      state.scanSpeed = Number(e.target.value);
+      document.getElementById('ctrl-speed-txt').textContent = `${state.scanSpeed.toFixed(1)}×`;
+      const vR = (1.6 * state.scanSpeed).toFixed(2);
+      const vW = (0.4 * state.scanSpeed).toFixed(2);
+      velReticleEl.textContent = vR;
+      velWaferEl.textContent = vW;
+    });
+
+    document.querySelectorAll('.seg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.na = Number(btn.dataset.na);
+        updateAerialAndDofGraph();
+      });
+    });
+
+    document.querySelectorAll('.dock-btn[data-cam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.dock-btn[data-cam]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        const key = btn.dataset.cam;
+        state.activeCam = key;
+        camDestPos.copy(camPresets[key].pos);
+        camDestTarget.copy(camPresets[key].target);
+        camLerpActive = true;
+      });
+    });
+
+    const btnXray = document.getElementById('toggle-xray');
+    btnXray.addEventListener('click', () => {
+      state.xrayMode = !state.xrayMode;
+      btnXray.classList.toggle('on', state.xrayMode);
+      cutawayGroup.visible = !state.xrayMode;
+      xrayGroup.visible = state.xrayMode;
+      pobCutawayGroup.visible = !state.xrayMode;
+      pobXrayGroup.visible = state.xrayMode;
+      srcCutawayGroup.visible = !state.xrayMode;
+      srcXrayGroup.visible = state.xrayMode;
+    });
+
+    const btnBeams = document.getElementById('toggle-beams');
+    btnBeams.addEventListener('click', () => {
+      state.showBeams = !state.showBeams;
+      btnBeams.classList.toggle('on', state.showBeams);
+      beamGroup.visible = state.showBeams;
+      document.getElementById('svg-beam-group').style.opacity = state.showBeams ? '1' : '0.12';
+    });
+
+    const btnLabels = document.getElementById('toggle-labels');
+    btnLabels.addEventListener('click', () => {
+      state.showLabels = !state.showLabels;
+      btnLabels.classList.toggle('on', state.showLabels);
+      calloutLayer.classList.toggle('hidden', !state.showLabels);
+    });
+
+    const btnPause = document.getElementById('btn-pause');
+    const statusPulse = document.getElementById('status-pulse');
+    btnPause.addEventListener('click', () => {
+      state.paused = !state.paused;
+      btnPause.textContent = state.paused ? '▶ 재생' : '⏸ 일시정지';
+      statusPulse.classList.toggle('paused', state.paused);
+    });
+
+    updateAerialAndDofGraph();
+
+    // =========================================================================
+    // 15. ANIMATION LOOP
+    // =========================================================================
+    const clock = new THREE.Clock();
+    const svgReticleGroup = document.getElementById('svg-reticle-group');
+    const svgWaferGroup = document.getElementById('svg-wafer-group');
+    const svgDroplet = document.getElementById('svg-droplet');
+    const svgPlasmaHalo = document.getElementById('svg-plasma-halo');
+    const dieCounterEl = document.getElementById('die-counter');
+    const dieProgressEl = document.getElementById('die-progress');
+
+    let lastDieRedraw = -1;
+    let lastProgressStep = -1;
+
+    function smoothstep(x) {
+      const c = Math.max(0, Math.min(1, x));
+      return c * c * (3 - 2 * c);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (!state.paused) {
+        state.simTime += dt;
+        state.scanPhase += dt * state.scanSpeed * 0.62; // 1.0 unit = 1 full die step+scan cycle
+      }
+
+      const t = state.simTime;
+      const pNorm = state.powerW / 350; // 0.43 to 1.71
+
+      // 1. Tin Droplets falling into plasma focus
+      droplets.forEach((dMesh) => {
+        const prog = (t * (1.5 + state.scanSpeed * 0.4) + dMesh.userData.offset) % 1;
+        const y = -2.28 - prog * 1.85;
+        dMesh.position.set(-2.2, y, 0);
+        const nearPlasma = Math.abs(y - (-3.35)) < 0.14;
+        dMesh.scale.setScalar(nearPlasma ? 1.65 : 1.0);
+      });
+      svgDroplet.setAttribute('cy', (196 + ((t * 1.8) % 1) * 48).toFixed(1));
+
+      // 2. Plasma Burst & CO2 Laser Pulsing
+      const pulse = 0.78 + 0.22 * Math.sin(t * 28);
+      plasmaHalo.scale.setScalar((0.85 + 0.28 * pulse) * Math.sqrt(pNorm));
+      plasmaLight.intensity = 4.2 * pNorm * pulse;
+      co2BeamMat.opacity = Math.min(1, 0.55 * pNorm * (0.8 + 0.2 * Math.sin(t * 36)));
+      svgPlasmaHalo.setAttribute('r', (6.5 + 3.5 * pulse * Math.sqrt(pNorm)).toFixed(1));
+
+      // 3. Synchronized Step-and-Scan: 100% Locked Slit-to-Die Alignment
+      const totalCycles = Math.floor(state.scanPhase);
+      const currentDie = totalCycles % dies.length;
+      const prevDieIdx = (currentDie - 1 + dies.length) % dies.length;
+      const u = state.scanPhase - totalCycles; // 0..1 within current die
+      const scanDir = (currentDie % 2 === 0) ? 1 : -1; // +1: L->R, -1: R->L
+      const prevDir = (prevDieIdx % 2 === 0) ? 1 : -1;
+
+      const activeDie = dies[currentDie];
+      const prevDie = dies[prevDieIdx];
+
+      let scanProg = 0;
+      let isExposing = false;
+      let reticleNorm = 0; // -1..+1
+
+      if (u < STEP_FRAC) {
+        // STEP PHASE: smoothly position next die entry edge under the exposure slit
+        const s = smoothstep(u / STEP_FRAC);
+        const prevEndX = -(prevDie.worldX + prevDir * dieHalfW);
+        const prevEndZ = -prevDie.worldZ;
+        const curStartX = -(activeDie.worldX - scanDir * dieHalfW);
+        const curStartZ = -activeDie.worldZ;
+
+        waferMover.position.x = prevEndX + (curStartX - prevEndX) * s;
+        waferMover.position.z = prevEndZ + (curStartZ - prevEndZ) * s;
+
+        const prevRetX = prevDir * (4 * dieHalfW);
+        const curRetStartX = -scanDir * (4 * dieHalfW);
+        reticleStage.position.x = prevRetX + (curRetStartX - prevRetX) * s;
+        reticleNorm = reticleStage.position.x / (4 * dieHalfW);
+        scanProg = 0;
+        isExposing = false;
+      } else {
+        // SCAN PHASE: wafer & reticle move 1:4 in opposite directions, slit locked 100% to die edge
+        isExposing = true;
+        scanProg = (u - STEP_FRAC) / (1 - STEP_FRAC); // 0..1
+        const slitOffsetInDie = scanDir * (scanProg - 0.5) * 2 * dieHalfW;
+        waferMover.position.x = -(activeDie.worldX + slitOffsetInDie);
+        waferMover.position.z = -activeDie.worldZ;
+        reticleStage.position.x = +scanDir * (scanProg - 0.5) * 2 * (4 * dieHalfW);
+        reticleNorm = reticleStage.position.x / (4 * dieHalfW);
+      }
+
+      // 4. EUV Beam Intensity, Slit Shutter & Traveling Photon Pulses
+      const shutterMult = isExposing ? 1.0 : 0.32;
+      beamMaterials.forEach((bm) => {
+        bm.coreMat.opacity = Math.min(0.85, bm.baseCore * pNorm * (isExposing ? 1.0 : 0.65));
+        bm.haloMat.opacity = Math.min(0.45, bm.baseHalo * pNorm * (isExposing ? 1.0 : 0.65));
+      });
+      finalConeMat.opacity = Math.min(0.62, 0.34 * pNorm * shutterMult);
+      finalConeCoreMat.opacity = Math.min(0.82, 0.52 * pNorm * shutterMult);
+      slitGlowMat.opacity = isExposing ? Math.min(1, 0.88 * pNorm) : 0.12;
+      waferSpotLight.intensity = 2.4 * pNorm * shutterMult;
+
+      pulseParticles.forEach((p) => {
+        if (!state.paused) {
+          p.phase = (p.phase + dt * (1.25 + state.scanSpeed * 0.35)) % 1;
+        }
+        p.mesh.position.lerpVectors(p.pA, p.pB, p.phase);
+      });
+
+      // Redraw wafer canvas texture smoothly (24 steps per die)
+      const progStep = Math.floor(scanProg * 24);
+      if (currentDie !== lastDieRedraw || progStep !== lastProgressStep) {
+        lastDieRedraw = currentDie;
+        lastProgressStep = progStep;
+        redrawWaferTexture(currentDie, scanProg, scanDir);
+        dieCounterEl.textContent = `${currentDie + 1} / ${dies.length} DIES`;
+        dieProgressEl.style.width = `${(((currentDie + scanProg) / dies.length) * 100).toFixed(1)}%`;
+      }
+
+      // Sync Left SVG Schematic Reticle & Wafer positions
+      svgReticleGroup.setAttribute('transform', `translate(${(reticleNorm * 11).toFixed(1)}, 0)`);
+      svgWaferGroup.setAttribute('transform', `translate(${(-reticleNorm * 3.2).toFixed(1)}, 0)`);
+
+      // Sync Right SVG Trapezoidal Velocity Playhead (2-die full period)
+      const cyclePos = (state.scanPhase % 2) / 2; // 0..1
+      const scanVel = getTrapezoidalVelocity(cyclePos);
+      const cursorX = 24 + cyclePos * (250 - 24);
+      scanCursor.setAttribute('x1', cursorX.toFixed(1));
+      scanCursor.setAttribute('x2', cursorX.toFixed(1));
+      scanDotR.setAttribute('cx', cursorX.toFixed(1));
+      scanDotR.setAttribute('cy', (47 - scanVel * 27).toFixed(1));
+      scanDotW.setAttribute('cx', cursorX.toFixed(1));
+      scanDotW.setAttribute('cy', (47 + scanVel * 7.2).toFixed(1));
+
+      // 5. Smooth Camera Preset Lerp
+      if (camLerpActive) {
+        camera.position.lerp(camDestPos, 0.08);
+        controls.target.lerp(camDestTarget, 0.08);
+        if (camera.position.distanceTo(camDestPos) < 0.03) {
+          camLerpActive = false;
+        }
+      }
+
+      controls.update();
+      updateCallouts();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
